@@ -1,0 +1,29 @@
+name: test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: 'go.mod'
+      - name: Start Azurite
+        run: |
+          docker run -d --name azurite -p 10000:10000 mcr.microsoft.com/azure-storage/azurite:3.35.0 azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --skipApiVersionCheck --loose
+          for i in $(seq 1 30); do curl -s -o /dev/null localhost:10000/ && break; sleep 1; done
+          echo "OBJECTSTORE_AZURITE_ENDPOINT=http://127.0.0.1:10000" >> "$GITHUB_ENV"
+      - name: Test (race detector, Azurite)
+        run: make test GOTEST_FLAGS="-count=1"
+      - name: go.mod is tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum

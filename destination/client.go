@@ -22,6 +22,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/container"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/service"
+	"github.com/conduitio/conduit-objectstore/azurestore"
 	"github.com/conduitio/conduit-objectstore/codes"
 )
 
@@ -58,7 +59,7 @@ func clients(ctx context.Context, cfg *Config) (*container.Client, *service.Clie
 			return nil, nil, redactErr(err, cfg)
 		}
 		return cc, sc, nil
-	case "accountKey":
+	case methodAccountKey:
 		cred, err := container.NewSharedKeyCredential(cfg.AccountName, cfg.AccountKey)
 		if err != nil {
 			return nil, nil, redactErr(err, cfg)
@@ -115,4 +116,32 @@ func redactErr(err error, cfg *Config) error {
 		}
 	}
 	return codes.NewConfig(Family, codeClientError, "azure client: %s", s)
+}
+
+// newStore builds the Azure store. With a shared key the store is built from
+// the credential itself, so that the emulator gate of the Open checks reads the
+// identity of the client that makes the requests; every other method has no
+// such identity and can never use the emulator knob. HNS is refused at Open, so
+// the key rules are the flat ones.
+func newStore(ctx context.Context, cfg *Config) (*azurestore.Azure, error) {
+	method, err := cfg.authMethod()
+	if err != nil {
+		return nil, err
+	}
+	if method == methodAccountKey {
+		base := strings.TrimRight(cfg.Endpoint, "/")
+		if base == "" {
+			base = "https://" + cfg.AccountName + ".blob.core.windows.net"
+		}
+		st, err := azurestore.NewWithSharedKey(base+"/"+cfg.Container, base, cfg.AccountName, cfg.AccountKey, 0, false)
+		if err != nil {
+			return nil, redactErr(err, cfg)
+		}
+		return st, nil
+	}
+	cc, sc, err := clients(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return azurestore.New(cc, sc, 0, false)
 }

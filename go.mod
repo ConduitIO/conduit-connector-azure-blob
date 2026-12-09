@@ -7,7 +7,7 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/storage/azblob v1.8.4
 	github.com/conduitio/conduit-commons v0.14.0
 	github.com/conduitio/conduit-connector-sdk v0.18.1
-	github.com/conduitio/conduit-objectstore v0.0.0-20261209041749-ad21a4f7bf0f
+	github.com/conduitio/conduit-objectstore v0.0.0-20261209042258-6896e9299785
 )
 
 require (

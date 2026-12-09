@@ -305,3 +305,14 @@ func TestOpen_EmulatorKnobIsRefusedForARealAccount(t *testing.T) {
 		t.Fatalf("err = %v, want azure.config.emulator_knob_refused", err)
 	}
 }
+
+// The knob needs a shared-key store: with a SAS token (which has no emulator
+// identity) it is refused, whatever the endpoint.
+func TestOpen_EmulatorKnobIsRefusedWithoutASharedKey(t *testing.T) {
+	ep := endpoint(t)
+	cont, cc := newContainer(t, ep)
+	_, err := open(t, ep, cont, map[string]string{"accountKey": "", "sasToken": containerSAS(t, cc, cont), "allowUnprotectedBucket": "true", "store.allowUnpinned": "true"})
+	if !codes.Is(err, codes.EmulatorKnobRefused) {
+		t.Fatalf("err = %v, want azure.config.emulator_knob_refused", err)
+	}
+}

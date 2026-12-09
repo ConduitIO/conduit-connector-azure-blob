@@ -22,7 +22,6 @@ import (
 	"github.com/conduitio/conduit-commons/opencdc"
 	sdk "github.com/conduitio/conduit-connector-sdk"
 	"github.com/conduitio/conduit-connector-sdk/schema"
-	"github.com/conduitio/conduit-objectstore/azurestore"
 	"github.com/conduitio/conduit-objectstore/codes"
 	"github.com/conduitio/conduit-objectstore/format"
 	"github.com/conduitio/conduit-objectstore/keys"
@@ -80,12 +79,7 @@ func (d *Destination) Open(ctx context.Context) error {
 		return err
 	}
 
-	cc, sc, err := clients(ctx, &d.config)
-	if err != nil {
-		return err
-	}
-	// HNS is refused at Open (openchecks), so the key rules are the flat ones.
-	st, err := azurestore.New(cc, sc, 0, false)
+	st, err := newStore(ctx, &d.config)
 	if err != nil {
 		return err
 	}
@@ -99,9 +93,6 @@ func (d *Destination) Open(ctx context.Context) error {
 		CreatePin:              d.config.StoreCreatePin,
 		AllowUnpinned:          d.config.StoreAllowUnpinned,
 		AssumeFlatNamespace:    d.config.StoreAssumeFlatNamespace,
-		Account:                d.config.AccountName,
-		AccountKey:             d.config.AccountKey,
-		Endpoint:               d.config.Endpoint,
 		Warn:                   func(msg string) { logger.Warn().Str("container", d.config.Container).Msg(msg) },
 	}); err != nil {
 		return err

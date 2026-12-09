@@ -217,7 +217,7 @@ func validateEndpoint(ep string) error {
 func (c *Config) authMethod() (string, error) {
 	var set []string
 	if c.AccountKey != "" {
-		set = append(set, "accountKey")
+		set = append(set, methodAccountKey)
 	}
 	if c.SASToken != "" {
 		set = append(set, "sasToken")
@@ -249,7 +249,7 @@ func (c *Config) validateAuth() error {
 		if c.AccountName != "" || c.Endpoint != "" {
 			return configErr(codeEndpointIgnored, "accountName and endpoint are ignored with connectionString (it carries both); remove them, or use accountKey with accountName")
 		}
-	case "accountKey", "sasToken":
+	case methodAccountKey, "sasToken":
 		if c.AccountName == "" {
 			return configErr(codeAuthMissingField, "accountName: required with %s", m)
 		}
@@ -260,3 +260,6 @@ func (c *Config) validateAuth() error {
 	}
 	return nil
 }
+
+// methodAccountKey names shared key authentication.
+const methodAccountKey = "accountKey"

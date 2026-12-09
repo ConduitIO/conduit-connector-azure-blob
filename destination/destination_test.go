@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/container"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/sas"
 	"github.com/conduitio/conduit-commons/opencdc"
 	azure "github.com/conduitio/conduit-connector-azure-blob"
 	"github.com/conduitio/conduit-connector-azure-blob/destination"
@@ -70,7 +71,9 @@ func newContainer(t *testing.T, ep string) (string, *container.Client) {
 
 func open(t *testing.T, ep, cont string, extra map[string]string) (sdk.Destination, error) {
 	t.Helper()
-	cfg := map[string]string{"container": cont, "endpoint": ep, "accountName": account, "accountKey": key, "format": "json", "prefix": "out"}
+	// Azurite does not report the namespace flag, so the emulator knob is on by
+	// default here; the tests of the refusal switch it off.
+	cfg := map[string]string{"container": cont, "endpoint": ep, "accountName": account, "accountKey": key, "format": "json", "prefix": "out", "store.assumeFlatNamespace": "true"}
 	for k, v := range extra {
 		cfg[k] = v
 	}
@@ -126,11 +129,24 @@ func blobs(t *testing.T, cc *container.Client, prefix string) map[string][]byte 
 
 func TestOpen_ChecksAgainstAzurite(t *testing.T) {
 	ep := endpoint(t)
-	cont, _ := newContainer(t, ep)
+	cont, cc := newContainer(t, ep)
 
-	// Azurite cannot say whether the account has a hierarchical namespace, so
-	// protection is unverifiable: refused, fail closed.
-	_, err := open(t, ep, cont, map[string]string{"store.allowUnpinned": "true"})
+	// The namespace flag cannot be read on Azurite: refused, and
+	// allowUnprotectedBucket does not waive it (D10).
+	_, err := open(t, ep, cont, map[string]string{"store.assumeFlatNamespace": "false", "allowUnprotectedBucket": "true", "store.allowUnpinned": "true"})
+	wantCode(t, err, codes.HNSUnverifiable, "azure.config.hns_unverifiable")
+
+	// The container-SAS path (least privilege) cannot read the container's
+	// properties or the account information: the connector does not start,
+	// whatever is waived. Without the emulator knob it can never be verified.
+	sas := containerSAS(t, cc, cont)
+	if _, err = open(t, ep, cont, map[string]string{"accountKey": "", "sasToken": sas, "store.assumeFlatNamespace": "false", "allowUnprotectedBucket": "true", "store.allowUnpinned": "true"}); err == nil {
+		t.Fatal("a container SAS that cannot show the namespace type must not open the connector")
+	}
+
+	// With the emulator knob, protection is still not shown (no immutability
+	// policy; container soft delete is unreadable): refused without the opt-in.
+	_, err = open(t, ep, cont, map[string]string{"store.allowUnpinned": "true"})
 	wantCode(t, err, codes.BucketUnverifiable, "azure.config.bucket_unverifiable")
 
 	// A missing container is never created.
@@ -140,6 +156,16 @@ func TestOpen_ChecksAgainstAzurite(t *testing.T) {
 	// No pin.
 	_, err = open(t, ep, cont, map[string]string{"allowUnprotectedBucket": "true"})
 	wantCode(t, err, codes.StoreUnpinned, "azure.config.store_unpinned")
+}
+
+func containerSAS(t *testing.T, cc *container.Client, _ string) string {
+	t.Helper()
+	perms := sas.ContainerPermissions{Read: true, Add: true, Create: true, Write: true, List: true}
+	u, err := cc.GetSASURL(perms, time.Now().Add(time.Hour), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u[strings.Index(u, "?")+1:]
 }
 
 func TestPinLifecycle_RecreatedContainerIsRefused(t *testing.T) {

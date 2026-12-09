@@ -16,8 +16,7 @@ package destination
 
 import (
 	"context"
-	"errors"
-	"fmt"
+	"os"
 	"strings"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
@@ -25,6 +24,8 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/service"
 	"github.com/conduitio/conduit-objectstore/codes"
 )
+
+const codeClientError codes.Code = "client_error"
 
 // clients builds the container and service clients from the configuration
 // alone. It never uses DefaultAzureCredential, a managed identity, a workload
@@ -83,6 +84,11 @@ func clients(ctx context.Context, cfg *Config) (*container.Client, *service.Clie
 		}
 		return cc, sc, nil
 	default: // entra
+		// AZURE_AUTHORITY_HOST redirects token acquisition to a host named by the
+		// environment: ambient, refused like the Google emulator host.
+		if v := os.Getenv("AZURE_AUTHORITY_HOST"); v != "" {
+			return nil, nil, codes.NewConfig(Family, codes.AmbientCredentialsUnsupported, "AZURE_AUTHORITY_HOST is set in the environment and would redirect token requests; unset it")
+		}
 		cred, err := azidentity.NewClientSecretCredential(cfg.TenantID, cfg.ClientID, cfg.ClientSecret, nil)
 		if err != nil {
 			return nil, nil, redactErr(err, cfg)
@@ -108,5 +114,5 @@ func redactErr(err error, cfg *Config) error {
 			s = strings.ReplaceAll(s, secret, "[redacted]")
 		}
 	}
-	return errors.New(fmt.Sprint("azure client: ", s))
+	return codes.NewConfig(Family, codeClientError, "azure client: %s", s)
 }

@@ -37,7 +37,7 @@ func TestClients_RefusesAmbientCredentials(t *testing.T) {
 
 func TestAuthMethodIsExactlyOne(t *testing.T) {
 	c := &Config{AccountName: "a", AccountKey: "k", SASToken: "s"}
-	if _, err := c.authMethod(); !codes.Is(err, codes.AmbientCredentialsUnsupported) {
+	if _, err := c.authMethod(); !codes.Is(err, codeMultipleAuth) {
 		t.Fatalf("two methods must be refused: %v", err)
 	}
 	for name, tc := range map[string]struct {
@@ -84,12 +84,14 @@ func TestConfigValidate(t *testing.T) {
 			AccountName: "a", AccountKey: "k"}
 	}
 	for name, mut := range map[string]func(*Config){
-		"typed needs parquet":     func(c *Config) { c.ParquetLayout = "typed" },
-		"prefix slash":            func(c *Config) { c.Prefix = "a/" },
-		"create and expected pin": func(c *Config) { c.StoreCreatePin, c.StoreExpectedPin = true, "x.y" },
-		"endpoint user info":      func(c *Config) { c.Endpoint = "http://u:p@h/" },
-		"max bytes above 200 MiB": func(c *Config) { c.FileMaxBytes = 201 << 20 },
-		"two auth methods":        func(c *Config) { c.SASToken = "s" },
+		"typed needs parquet":            func(c *Config) { c.ParquetLayout = "typed" },
+		"prefix slash":                   func(c *Config) { c.Prefix = "a/" },
+		"create and expected pin":        func(c *Config) { c.StoreCreatePin, c.StoreExpectedPin = true, "x.y" },
+		"endpoint user info":             func(c *Config) { c.Endpoint = "http://u:p@h/" },
+		"max bytes above 200 MiB":        func(c *Config) { c.FileMaxBytes = 201 << 20 },
+		"two auth methods":               func(c *Config) { c.SASToken = "s" },
+		"assume flat needs endpoint":     func(c *Config) { c.StoreAssumeFlatNamespace = true },
+		"connection string with account": func(c *Config) { c.AccountKey = ""; c.ConnectionString = "UseDevelopmentStorage=true" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := base()
@@ -102,5 +104,36 @@ func TestConfigValidate(t *testing.T) {
 	c := base()
 	if err := c.Validate(context.Background()); err != nil {
 		t.Fatalf("a valid configuration is refused: %v", err)
+	}
+}
+
+func TestValidationErrorsCarryStableCodes(t *testing.T) {
+	base := Config{Container: "c", Format: "json", Partitioner: "none", PartitionerTimezone: "UTC", PartitionerTimestampExtractor: "record", ParquetLayout: "opencdc", AccountName: "a", AccountKey: "k"}
+	for name, tc := range map[string]struct {
+		mut  func(*Config)
+		code codes.Code
+	}{
+		"typed needs parquet": {func(c *Config) { c.ParquetLayout = "typed" }, codeInvalidFormat},
+		"prefix":              {func(c *Config) { c.Prefix = "a/" }, codeInvalidPrefix},
+		"pin settings":        {func(c *Config) { c.StoreCreatePin, c.StoreExpectedPin = true, "x.y" }, codePinSettings},
+		"endpoint":            {func(c *Config) { c.Endpoint = "ftp://h" }, codeInvalidEndpoint},
+		"endpoint user":       {func(c *Config) { c.Endpoint = "http://u:p@h/" }, codeInvalidEndpoint},
+		"file limit":          {func(c *Config) { c.FileMaxRecords = -1 }, codeInvalidFileLimit},
+		"two methods":         {func(c *Config) { c.SASToken = "s" }, codeMultipleAuth},
+		"key without name":    {func(c *Config) { c.AccountName = "" }, codeAuthMissingField},
+		"assume flat":         {func(c *Config) { c.StoreAssumeFlatNamespace = true }, codeAssumeFlat},
+		"connection string":   {func(c *Config) { c.AccountKey, c.ConnectionString = "", "UseDevelopmentStorage=true" }, codeEndpointIgnored},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := base
+			tc.mut(&c)
+			err := c.Validate(context.Background())
+			if !codes.Is(err, tc.code) || !strings.HasPrefix(err.Error(), "azure.config.") {
+				t.Fatalf("err = %v, want azure.config.%s", err, tc.code)
+			}
+			if strings.Contains(err.Error(), "credentialsJSON") {
+				t.Fatalf("the message names a GCS setting: %v", err)
+			}
+		})
 	}
 }

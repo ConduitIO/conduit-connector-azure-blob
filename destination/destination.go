@@ -98,6 +98,7 @@ func (d *Destination) Open(ctx context.Context) error {
 		ExpectedPin:            d.config.StoreExpectedPin,
 		CreatePin:              d.config.StoreCreatePin,
 		AllowUnpinned:          d.config.StoreAllowUnpinned,
+		AssumeFlatNamespace:    d.config.StoreAssumeFlatNamespace,
 		Warn:                   func(msg string) { logger.Warn().Str("container", d.config.Container).Msg(msg) },
 	}); err != nil {
 		return err

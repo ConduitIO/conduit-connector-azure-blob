@@ -20,34 +20,45 @@ specification:
     (blobs are capped at 200 MiB; larger batches are split). If a response is lost
     and the SDK retries, the blob found under the key is accepted as this
     writer's own only when its size and the MD5 the service holds equal the
-    bytes written; otherwise the batch is not acknowledged and is written again
-    under a new name. A crash between the upload and the acknowledgement
-    redelivers the batch under new names: a duplicate, never a loss.
+    bytes written; otherwise the write fails with `azure.destination.key_exists`
+    and the batch is not acknowledged: the pipeline stops under the default
+    dead-letter-queue settings, or the records go to the DLQ, and a restart or
+    redelivery writes them under new names. A crash between the upload and the
+    acknowledgement redelivers the batch under new names: a duplicate, never a
+    loss.
 
     ## Credentials
 
     Explicit only, exactly one of: `accountName` with `accountKey`, `accountName`
     with `sasToken`, `connectionString`, or `tenantId`, `clientId`, `clientSecret`
-    and `accountName` (Entra ID). Managed identity, workload identity and the Azure
-    CLI credential chain are refused with
-    `azure.config.ambient_credentials_unsupported`.
+    and `accountName` (Entra ID). Managed identity, workload identity, the Azure
+    CLI credential chain and `AZURE_AUTHORITY_HOST` are refused with
+    `azure.config.ambient_credentials_unsupported`; more than one method is
+    `azure.config.multiple_auth_methods`.
 
     ## Safety checks at start
 
     The connector keeps no state, so `Open` shows the container safe or refuses:
 
     * the container exists (`azure.destination.bucket_missing`); never created;
-    * the account has no hierarchical namespace (`azure.config.hns_unsupported`);
-      a credential that cannot read it is `azure.config.bucket_unverifiable`;
-    * deletion is recoverable: blob soft delete, or a container immutability
-      policy (`azure.config.bucket_unprotected`, `azure.config.bucket_unverifiable`;
-      opt-in `allowUnprotectedBucket`). The Azure SDK used here cannot read blob
-      versioning or container soft delete, so a container protected only by those
-      needs the opt-in;
+    * the account has no hierarchical namespace, and the flag can be read
+      (`azure.config.hns_unsupported`, `azure.config.hns_unverifiable`).
+      `allowUnprotectedBucket` does not waive this. A credential that cannot read
+      Get Account Information (a container-scoped SAS may not) cannot start the
+      connector; `store.assumeFlatNamespace` exists for emulators only, needs a
+      custom `endpoint`, and warns on every start;
+    * deletion is recoverable. The connector shows protection only from a
+      container immutability policy. Blob soft delete alone does not protect a
+      deleted container, and blob versioning and container soft delete are
+      management-plane (ARM) settings that the Azure Blob data-plane API cannot
+      read, so a container protected by them needs `allowUnprotectedBucket`
+      (`azure.config.bucket_unprotected`, `azure.config.bucket_unverifiable`);
     * it is the container the pipeline wrote to: set `store.createPin: true` on the
       first run, copy the logged value to `store.expectedPin`, remove `createPin`
-      (`azure.config.store_unpinned`, `azure.destination.bucket_replaced`,
+      (`azure.config.store_unpinned`, `azure.config.pin_malformed`,
+      `azure.destination.bucket_replaced`,
       `azure.destination.store_restored_suspected`; opt-in `store.allowUnpinned`).
+      With `store.expectedPin` set the store is compared and never given a new pin.
 
     Known limit, accepted for the beta and a blocker for general availability: a
     purge of blob versions or a deletion past the retention window, and a restore
@@ -242,6 +253,16 @@ specification:
         description: |-
           Run without a pin. A container that was deleted and recreated, or restored,
           is then written to as if nothing happened. Logs a warning on every start.
+        type: bool
+        default: ""
+        validations: []
+      - name: store.assumeFlatNamespace
+        description: |-
+          Run although the account's hierarchical-namespace flag cannot be read.
+          For emulators only: Azurite does not report the flag. Valid only with
+          endpoint set (a custom endpoint); it does not waive a container that
+          reports a hierarchical namespace, and logs a warning on every start. It is
+          not the same as allowUnprotectedBucket, which does not waive this check.
         type: bool
         default: ""
         validations: []

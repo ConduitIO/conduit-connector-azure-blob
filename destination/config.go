@@ -16,8 +16,6 @@ package destination
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -31,6 +29,23 @@ import (
 
 // Family names the connector in error codes: "azure.destination.key_exists".
 const Family = "azure"
+
+// Stable codes of the validation errors of this connector, "azure.config.<code>".
+const (
+	codeInvalidFormat    codes.Code = "invalid_format"
+	codeInvalidEndpoint  codes.Code = "invalid_endpoint"
+	codeInvalidPrefix    codes.Code = "invalid_prefix"
+	codeInvalidFileLimit codes.Code = "invalid_file_limit"
+	codePinSettings      codes.Code = "pin_settings_conflict"
+	codeAuthMissingField codes.Code = "auth_incomplete"
+	codeMultipleAuth     codes.Code = "multiple_auth_methods"
+	codeEndpointIgnored  codes.Code = "setting_ignored"
+	codeAssumeFlat       codes.Code = "assume_flat_namespace_needs_endpoint"
+)
+
+func configErr(c codes.Code, format string, args ...any) error {
+	return codes.NewConfig(Family, c, format, args...)
+}
 
 // Config is the destination configuration.
 type Config struct {
@@ -114,6 +129,12 @@ type Config struct {
 	// Run without a pin. A container that was deleted and recreated, or restored,
 	// is then written to as if nothing happened. Logs a warning on every start.
 	StoreAllowUnpinned bool `json:"store.allowUnpinned"`
+	// Run although the account's hierarchical-namespace flag cannot be read.
+	// For emulators only: Azurite does not report the flag. Valid only with
+	// endpoint set (a custom endpoint); it does not waive a container that
+	// reports a hierarchical namespace, and logs a warning on every start. It is
+	// not the same as allowUnprotectedBucket, which does not waive this check.
+	StoreAssumeFlatNamespace bool `json:"store.assumeFlatNamespace"`
 }
 
 // PartitionerConfig returns the partitioner settings.
@@ -138,7 +159,7 @@ func (c *Config) Encoder() (format.Encoder, error) {
 	}
 	e.Family = Family
 	if c.ParquetLayout == string(format.LayoutTyped) && c.Format != format.Parquet {
-		return format.Encoder{}, fmt.Errorf("format.parquet.layout: typed needs format parquet, got %s", c.Format)
+		return format.Encoder{}, configErr(codeInvalidFormat, "format.parquet.layout: typed needs format parquet, got %s; set format: parquet or layout: opencdc", c.Format)
 	}
 	return e, nil
 }
@@ -155,16 +176,19 @@ func (c *Config) Validate(ctx context.Context) error {
 		return err
 	}
 	if c.FileMaxBytes < 0 || c.FileMaxRecords < 0 {
-		return errors.New("file.maxBytes and file.maxRecords must not be negative")
+		return configErr(codeInvalidFileLimit, "file.maxBytes and file.maxRecords must not be negative")
 	}
 	if c.FileMaxBytes > azurestore.DefaultMaxObjectBytes {
-		return fmt.Errorf("file.maxBytes: %d is above the store's bound of %d", c.FileMaxBytes, azurestore.DefaultMaxObjectBytes)
+		return configErr(codeInvalidFileLimit, "file.maxBytes: %d is above the store's bound of %d (one Put Blob); lower it", c.FileMaxBytes, azurestore.DefaultMaxObjectBytes)
 	}
 	if strings.HasPrefix(c.Prefix, "/") || strings.HasSuffix(c.Prefix, "/") {
-		return errors.New("prefix: must not start or end with a slash")
+		return configErr(codeInvalidPrefix, "prefix: must not start or end with a slash; for example conduit/out")
 	}
 	if c.StoreCreatePin && c.StoreExpectedPin != "" {
-		return errors.New("store.createPin and store.expectedPin are exclusive: createPin is for the first run only")
+		return configErr(codePinSettings, "store.createPin and store.expectedPin are exclusive: createPin is for the first run only; remove it once store.expectedPin is set")
+	}
+	if c.StoreAssumeFlatNamespace && c.Endpoint == "" {
+		return configErr(codeAssumeFlat, "store.assumeFlatNamespace is for emulators and needs a custom endpoint; a real account can be read, so grant the permission that reads the namespace flag instead")
 	}
 	if err := validateEndpoint(c.Endpoint); err != nil {
 		return err
@@ -178,10 +202,10 @@ func validateEndpoint(ep string) error {
 	}
 	u, err := url.Parse(ep)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return errors.New("endpoint: must be an http or https URL")
+		return configErr(codeInvalidEndpoint, "endpoint: must be an http or https URL, for example http://127.0.0.1:10000/devstoreaccount1")
 	}
 	if u.User != nil {
-		return errors.New("endpoint: must not contain user info; use credentialsJSON")
+		return configErr(codeInvalidEndpoint, "endpoint: must not contain user info; put the account key, SAS token or client secret in accountKey, sasToken or clientSecret")
 	}
 	return nil
 }
@@ -208,7 +232,7 @@ func (c *Config) authMethod() (string, error) {
 	case 1:
 		return set[0], nil
 	}
-	return "", codes.NewConfig(Family, codes.AmbientCredentialsUnsupported, "more than one authentication method is set (%s); set exactly one", strings.Join(set, ", "))
+	return "", configErr(codeMultipleAuth, "more than one authentication method is set (%s); set exactly one", strings.Join(set, ", "))
 }
 
 func (c *Config) validateAuth() error {
@@ -217,13 +241,19 @@ func (c *Config) validateAuth() error {
 		return err
 	}
 	switch m {
+	case "connectionString":
+		// The connection string carries the account and the endpoint; a second
+		// source for either would be silently ignored.
+		if c.AccountName != "" || c.Endpoint != "" {
+			return configErr(codeEndpointIgnored, "accountName and endpoint are ignored with connectionString (it carries both); remove them, or use accountKey with accountName")
+		}
 	case "accountKey", "sasToken":
 		if c.AccountName == "" {
-			return fmt.Errorf("accountName: required with %s", m)
+			return configErr(codeAuthMissingField, "accountName: required with %s", m)
 		}
 	case "entra":
 		if c.TenantID == "" || c.ClientID == "" || c.ClientSecret == "" || c.AccountName == "" {
-			return errors.New("tenantId, clientId, clientSecret and accountName must all be set for Entra ID authentication")
+			return configErr(codeAuthMissingField, "tenantId, clientId, clientSecret and accountName must all be set for Entra ID authentication")
 		}
 	}
 	return nil

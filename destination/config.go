@@ -130,8 +130,10 @@ type Config struct {
 	// is then written to as if nothing happened. Logs a warning on every start.
 	StoreAllowUnpinned bool `json:"store.allowUnpinned"`
 	// Run although the account's hierarchical-namespace flag cannot be read.
-	// For emulators only: Azurite does not report the flag. Valid only with
-	// endpoint set (a custom endpoint); it does not waive a container that
+	// For emulators only: Azurite does not report the flag. Honoured only for
+	// the account devstoreaccount1 with Azurite's development key on a loopback
+	// endpoint, and only when the service answers without the flag (a failed
+	// read is refused); otherwise Open fails with emulator_knob_refused; it does not waive a container that
 	// reports a hierarchical namespace, and logs a warning on every start. It is
 	// not the same as allowUnprotectedBucket, which does not waive this check.
 	StoreAssumeFlatNamespace bool `json:"store.assumeFlatNamespace"`

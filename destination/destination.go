@@ -99,6 +99,9 @@ func (d *Destination) Open(ctx context.Context) error {
 		CreatePin:              d.config.StoreCreatePin,
 		AllowUnpinned:          d.config.StoreAllowUnpinned,
 		AssumeFlatNamespace:    d.config.StoreAssumeFlatNamespace,
+		Account:                d.config.AccountName,
+		AccountKey:             d.config.AccountKey,
+		Endpoint:               d.config.Endpoint,
 		Warn:                   func(msg string) { logger.Warn().Str("container", d.config.Container).Msg(msg) },
 	}); err != nil {
 		return err

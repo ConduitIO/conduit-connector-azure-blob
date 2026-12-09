@@ -295,3 +295,13 @@ func TestWrite_StoresEveryRecordAndPartitions(t *testing.T) {
 		t.Fatalf("n = %d, want 1", n)
 	}
 }
+
+// A real-looking account behind a custom endpoint cannot use the emulator knob.
+func TestOpen_EmulatorKnobIsRefusedForARealAccount(t *testing.T) {
+	ep := endpoint(t)
+	cont, _ := newContainer(t, ep)
+	_, err := open(t, ep, cont, map[string]string{"accountName": "contosolake", "allowUnprotectedBucket": "true", "store.allowUnpinned": "true"})
+	if !codes.Is(err, codes.EmulatorKnobRefused) {
+		t.Fatalf("err = %v, want azure.config.emulator_knob_refused", err)
+	}
+}

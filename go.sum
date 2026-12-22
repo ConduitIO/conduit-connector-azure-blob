@@ -227,10 +227,10 @@ github.com/cockroachdb/apd v1.1.0/go.mod h1:8Sl8LxpKi29FqWXR16WEFZRNSz3SoPzUzeMe
 github.com/colinmarc/hdfs/v2 v2.1.1/go.mod h1:M3x+k8UKKmxtFu++uAZ0OtDU8jR3jnaZIAc6yK4Ue0c=
 github.com/conduitio/conduit-commons v0.14.0 h1:9k4ltjCtBNMVhuJiHpSrbNrfGfVKaqzi1RcAQ2S96Tk=
 github.com/conduitio/conduit-commons v0.14.0/go.mod h1:jF8iC+LHDVECm/OcymFsuY5cFC3oMNLnpey2sCQ3AI0=
-github.com/conduitio/conduit-connector-protocol v0.12.0 h1:4a1j0kh2p3c7BbLZhsCUxK7o/sS+dmrAT5nUovjwjAQ=
-github.com/conduitio/conduit-connector-protocol v0.12.0/go.mod h1:SyQNCgrGnm4VhaAioAOrGbyzEPIqRcPIbsxD3vMyYUA=
-github.com/conduitio/conduit-connector-sdk v0.18.1 h1:gm/4CjWRHLJ8OTqYlORs8f07ihM9+z27Rr/JUZOA4wU=
-github.com/conduitio/conduit-connector-sdk v0.18.1/go.mod h1:g1NUIYJfyKPgA22gAKzBmke6mFq6mHk6i+oXv3+2h/0=
+github.com/conduitio/conduit-connector-protocol v0.12.1 h1:9cej2SoxnhUToGtdxY4muRFVeeDwiad3n34nq7HKHu0=
+github.com/conduitio/conduit-connector-protocol v0.12.1/go.mod h1:zruT/OMBo4I3P4/uhnkhphZfa0wgsXYzckqRQdwa3Zk=
+github.com/conduitio/conduit-connector-sdk v0.18.5 h1:EwuIn4h4ke4BB1iv8A1rVEzj97q+RBpKFAWGePHBcRg=
+github.com/conduitio/conduit-connector-sdk v0.18.5/go.mod h1:KgjSIhrTzHj0GyvoVJSXRB6q9BV9DcVPGf2biLsIQCU=
 github.com/conduitio/conduit-objectstore v0.1.0 h1:SWsJRrMIR3MxirmJKS0dT1tnR+1gE/NYRBKSLTnI46I=
 github.com/conduitio/conduit-objectstore v0.1.0/go.mod h1:QLyfEpobWtZvEeGK3S0TfDMtfZ6DnJO+TqREiOLktdA=
 github.com/conduitio/evolviconf v0.1.1 h1:IKacjKLc8r0h0Epi0Eo1O4/aoZLb4Z7JFb3xKd6gCTw=
@@ -1174,8 +1174,8 @@ google.golang.org/grpc v1.40.0/go.mod h1:ogyxbiOoUXAkP+4+xa6PZSE9DZgIHtSpzjDTB9K
 google.golang.org/grpc v1.40.1/go.mod h1:ogyxbiOoUXAkP+4+xa6PZSE9DZgIHtSpzjDTB9KAK34=
 google.golang.org/grpc v1.44.0/go.mod h1:k+4IHHFw41K8+bbowsex27ge2rCb65oeWqe4jJ590SU=
 google.golang.org/grpc v1.45.0/go.mod h1:lN7owxKUQEqMfSyQikvvk5tf/6zMPsrK+ONuO11+0rQ=
-google.golang.org/grpc v1.85.0 h1:BPBCfuVRQ1qvBhKDOq9uvQllMvO59rKsYhXpp7Dd8vw=
-google.golang.org/grpc v1.85.0/go.mod h1:0rQrOD58yjal/0EaVbGBANindixsCZNQPDV3VKtaKuQ=
+google.golang.org/grpc v1.86.0 h1:6fjQ2dP70r1tBE0hu+9JwTqJQFM4DtwWP/nh21yt97k=
+google.golang.org/grpc v1.86.0/go.mod h1:f7bX1I6BdLwkqJASE3AYJxCO7OojoaPuneadNRZujxg=
 google.golang.org/grpc/cmd/protoc-gen-go-grpc v1.1.0/go.mod h1:6Kw0yEErY5E/yWrBtf03jp27GLLJujG4z/JK95pnjjw=
 google.golang.org/protobuf v0.0.0-20200109180630-ec00e32a8dfd/go.mod h1:DFci5gLYBciE7Vtevhsrf46CRTquxDuWsQurQQe4oz8=
 google.golang.org/protobuf v0.0.0-20200221191635-4d8936d0db64/go.mod h1:kwYJMbMJ01Woi6D6+Kah6886xMZcty6N08ah7+eCXa0=
